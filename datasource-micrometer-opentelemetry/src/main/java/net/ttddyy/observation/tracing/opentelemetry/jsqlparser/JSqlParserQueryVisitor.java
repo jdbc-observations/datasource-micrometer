@@ -38,6 +38,7 @@ import net.sf.jsqlparser.statement.select.Join;
 import net.sf.jsqlparser.statement.select.ParenthesedSelect;
 import net.sf.jsqlparser.statement.select.PlainSelect;
 import net.sf.jsqlparser.statement.select.Select;
+import net.sf.jsqlparser.statement.select.Values;
 import net.sf.jsqlparser.statement.truncate.Truncate;
 import net.sf.jsqlparser.statement.update.Update;
 import net.sf.jsqlparser.statement.upsert.Upsert;
@@ -88,8 +89,10 @@ public class JSqlParserQueryVisitor extends StatementVisitorAdapter<Void> {
 	public <S> Void visit(Insert insert, S context) {
 		addOperation(context, "INSERT");
 		this.fromItemVisitor.visit(insert.getTable(), context);
-		if (insert.getSelect() != null) {
-			visit(insert.getSelect(), context);
+		// JSqlParser models a VALUES clause as a Select, but it is not a SELECT operation
+		Select select = insert.getSelect();
+		if (select != null && !(select instanceof Values)) {
+			visit(select, context);
 		}
 		return null;
 	}
