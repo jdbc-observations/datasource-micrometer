@@ -80,6 +80,20 @@ class JSqlParserQueryVisitorTests {
 	}
 
 	@Test
+	void insertValues() throws Exception {
+		String query = "INSERT INTO owners (first_name, last_name) VALUES (?, ?)";
+		Statement statement = CCJSqlParserUtil.parse(query);
+
+		JSqlParserQueryVisitor visitor = new JSqlParserQueryVisitor();
+		JSqlParserQueryVisitedContext visited = visitor.visit(statement);
+		List<VisitedEntry> entries = visited.getEntries();
+		String mainTableName = visited.getMainTableName();
+
+		assertThat(entries).containsExactly(VisitedEntry.operation("INSERT"), VisitedEntry.collection("owners"));
+		assertThat(mainTableName).isEqualTo("owners");
+	}
+
+	@Test
 	void multipleTables() throws Exception {
 		String query = "SELECT * FROM songs, artists WHERE songs.artist_id = artists.id";
 		Statement statement = CCJSqlParserUtil.parse(query);
