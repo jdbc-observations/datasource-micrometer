@@ -61,6 +61,7 @@ NOTE: The `SPRING_PROXY` type was introduced in versions `1.4` and `2.2`, and is
 
 When `SPRING_PROXY` is used, the proxy is created using Spring’s `ProxyFactory`.
 This allows Spring Cloud’s refresh mechanism to unwrap the proxy and access the underlying `HikariDataSource` bean.
+Connections, statements and result sets obtained from it use JDK proxies, as with `PROXY`.
 
 For more details, see https://github.com/jdbc-observations/datasource-micrometer/issues/99[Issue #99].
 ****

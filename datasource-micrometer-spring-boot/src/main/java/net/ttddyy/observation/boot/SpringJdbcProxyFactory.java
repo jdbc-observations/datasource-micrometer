@@ -16,17 +16,11 @@
 
 package net.ttddyy.observation.boot;
 
-import net.ttddyy.dsproxy.ConnectionInfo;
 import net.ttddyy.dsproxy.proxy.JdbcProxyFactory;
 import net.ttddyy.dsproxy.proxy.ProxyConfig;
 import net.ttddyy.dsproxy.proxy.ProxyJdbcObject;
-import net.ttddyy.dsproxy.proxy.ResultSetProxyLogicFactory;
-import net.ttddyy.dsproxy.proxy.jdk.CallableStatementInvocationHandler;
-import net.ttddyy.dsproxy.proxy.jdk.ConnectionInvocationHandler;
 import net.ttddyy.dsproxy.proxy.jdk.DataSourceInvocationHandler;
-import net.ttddyy.dsproxy.proxy.jdk.PreparedStatementInvocationHandler;
-import net.ttddyy.dsproxy.proxy.jdk.ResultSetInvocationHandler;
-import net.ttddyy.dsproxy.proxy.jdk.StatementInvocationHandler;
+import net.ttddyy.dsproxy.proxy.jdk.JdkJdbcProxyFactory;
 import org.aopalliance.intercept.MethodInterceptor;
 import org.springframework.aop.ProxyMethodInvocation;
 import org.springframework.aop.framework.AopProxyUtils;
@@ -45,7 +39,8 @@ import java.sql.ResultSet;
 import java.sql.Statement;
 
 /**
- * {@link JdbcProxyFactory} implementation using spring's {@link ProxyFactory}.
+ * {@link JdbcProxyFactory} implementation using spring's {@link ProxyFactory} for the
+ * {@link DataSource}.
  * <p>
  * Using Spring's proxy mechanism allows other Spring-based libraries to correctly
  * introspect and extract the underlying target object from the proxy.
@@ -55,64 +50,22 @@ import java.sql.Statement;
  * checks whether a {@link DataSource} bean is a specific implementation such as HikariCP.
  * When the {@link DataSource} is wrapped by this proxy factory, Spring can still extract
  * the underlying target object and perform such checks correctly. (see issue#99)
+ * <p>
+ * JDBC objects obtained from the {@link DataSource} use JDK proxies from
+ * {@link JdkJdbcProxyFactory}, as a {@link ProxyFactory} per object computes its proxy
+ * metadata through reflection each time.
  *
  * @author Tadaya Tsuyukubo
  * @since 1.4
  * @see ProxyFactory
  * @see SpringJdbcProxyFactoryRuntimeHints
  */
-public class SpringJdbcProxyFactory implements JdbcProxyFactory {
+public class SpringJdbcProxyFactory extends JdkJdbcProxyFactory {
 
 	@Override
 	public DataSource createDataSource(DataSource dataSource, ProxyConfig proxyConfig) {
 		DataSourceInvocationHandler handler = new DataSourceInvocationHandler(dataSource, proxyConfig);
 		return createProxy(dataSource, handler, DataSource.class);
-	}
-
-	@Override
-	public Connection createConnection(Connection connection, ConnectionInfo connectionInfo, ProxyConfig proxyConfig) {
-		ConnectionInvocationHandler handler = new ConnectionInvocationHandler(connection, connectionInfo, proxyConfig);
-		return createProxy(connection, handler, Connection.class);
-	}
-
-	@Override
-	public Statement createStatement(Statement statement, ConnectionInfo connectionInfo, Connection proxyConnection,
-			ProxyConfig proxyConfig) {
-		StatementInvocationHandler handler = new StatementInvocationHandler(statement, connectionInfo, proxyConnection,
-				proxyConfig);
-		return createProxy(statement, handler, Statement.class);
-	}
-
-	@Override
-	public PreparedStatement createPreparedStatement(PreparedStatement preparedStatement, String query,
-			ConnectionInfo connectionInfo, Connection proxyConnection, ProxyConfig proxyConfig, boolean generateKey) {
-		PreparedStatementInvocationHandler handler = new PreparedStatementInvocationHandler(preparedStatement, query,
-				connectionInfo, proxyConnection, proxyConfig, generateKey);
-		return createProxy(preparedStatement, handler, PreparedStatement.class);
-	}
-
-	@Override
-	public CallableStatement createCallableStatement(CallableStatement callableStatement, String query,
-			ConnectionInfo connectionInfo, Connection proxyConnection, ProxyConfig proxyConfig) {
-		CallableStatementInvocationHandler handler = new CallableStatementInvocationHandler(callableStatement, query,
-				connectionInfo, proxyConnection, proxyConfig);
-		return createProxy(callableStatement, handler, CallableStatement.class);
-	}
-
-	@Override
-	public ResultSet createResultSet(ResultSet resultSet, ConnectionInfo connectionInfo, ProxyConfig proxyConfig) {
-		ResultSetProxyLogicFactory factory = proxyConfig.getResultSetProxyLogicFactory();
-		ResultSetInvocationHandler handler = new ResultSetInvocationHandler(factory, resultSet, connectionInfo,
-				proxyConfig);
-		return createProxy(resultSet, handler, ResultSet.class);
-	}
-
-	@Override
-	public ResultSet createGeneratedKeys(ResultSet resultSet, ConnectionInfo connectionInfo, ProxyConfig proxyConfig) {
-		ResultSetProxyLogicFactory factory = proxyConfig.getGeneratedKeysProxyLogicFactory();
-		ResultSetInvocationHandler handler = new ResultSetInvocationHandler(factory, resultSet, connectionInfo,
-				proxyConfig);
-		return createProxy(resultSet, handler, ResultSet.class);
 	}
 
 	private <T> T createProxy(Object target, InvocationHandler handler, Class<T> proxyClass) {
@@ -148,13 +101,11 @@ public class SpringJdbcProxyFactory implements JdbcProxyFactory {
 		public void registerHints(RuntimeHints hints, @Nullable ClassLoader classLoader) {
 			ProxyHints proxies = hints.proxies();
 			proxies.registerJdkProxy(AopProxyUtils.completeJdkProxyInterfaces(ProxyJdbcObject.class, DataSource.class));
-			proxies.registerJdkProxy(AopProxyUtils.completeJdkProxyInterfaces(ProxyJdbcObject.class, Connection.class));
-			proxies.registerJdkProxy(AopProxyUtils.completeJdkProxyInterfaces(ProxyJdbcObject.class, Statement.class));
-			proxies.registerJdkProxy(
-					AopProxyUtils.completeJdkProxyInterfaces(ProxyJdbcObject.class, PreparedStatement.class));
-			proxies.registerJdkProxy(
-					AopProxyUtils.completeJdkProxyInterfaces(ProxyJdbcObject.class, CallableStatement.class));
-			proxies.registerJdkProxy(AopProxyUtils.completeJdkProxyInterfaces(ProxyJdbcObject.class, ResultSet.class));
+			proxies.registerJdkProxy(ProxyJdbcObject.class, Connection.class);
+			proxies.registerJdkProxy(ProxyJdbcObject.class, Statement.class);
+			proxies.registerJdkProxy(ProxyJdbcObject.class, PreparedStatement.class);
+			proxies.registerJdkProxy(ProxyJdbcObject.class, CallableStatement.class);
+			proxies.registerJdkProxy(ProxyJdbcObject.class, ResultSet.class);
 		}
 
 	}

@@ -389,7 +389,8 @@ public class JdbcProperties {
 		CONCRETE,
 
 		/**
-		 * Use ProxyFactory from spring to create a proxy that spring can unwrap
+		 * Use ProxyFactory from spring to create a DataSource proxy that spring can
+		 * unwrap
 		 */
 		SPRING_PROXY
 
