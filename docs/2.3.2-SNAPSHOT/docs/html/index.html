@@ -1256,6 +1256,9 @@ CLOSE Scope           | "http.server.requests"
 STOP Observation      | "http.server.requests"</pre>
 </div>
 </div>
+<div class="paragraph">
+<p>The sequence omits one detail: the connection scope reopens briefly whenever a child observation (query, result-set or generated-keys) starts, so that its span becomes a child of the connection span.</p>
+</div>
 </div>
 </div>
 </div>
