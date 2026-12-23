@@ -191,3 +191,5 @@ STOP Observation      | "jdbc.connection"  <==
 CLOSE Scope           | "http.server.requests"
 STOP Observation      | "http.server.requests"
 ----
+
+The sequence omits one detail: the connection scope reopens briefly whenever a child observation (query, result-set or generated-keys) starts, so that its span becomes a child of the connection span.
