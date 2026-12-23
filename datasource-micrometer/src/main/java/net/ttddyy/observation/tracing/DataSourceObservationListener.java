@@ -130,10 +130,11 @@ public class DataSourceObservationListener implements QueryExecutionListener, Me
 	private void startQueryObservation(ExecutionInfo executionInfo, List<QueryInfo> queryInfoList) {
 		QueryContext queryContext = new QueryContext();
 		executionInfo.addCustomValue(QueryContext.class.getName(), queryContext);
-		populateFromConnectionAttributes(queryContext, executionInfo.getConnectionId(), true);
+		ConnectionAttributes connectionAttributes = populateFromConnectionAttributes(queryContext,
+				executionInfo.getConnectionId(), true);
 		populateQueryContext(executionInfo, queryInfoList, queryContext);
 
-		Observation observation = createAndStartChildObservation(executionInfo.getConnectionId(),
+		Observation observation = createAndStartChildObservation(connectionAttributes,
 				JdbcObservationDocumentation.QUERY, queryContext, this.queryObservationConvention);
 
 		if (logger.isDebugEnabled()) {
@@ -159,10 +160,9 @@ public class DataSourceObservationListener implements QueryExecutionListener, Me
 	 * the parent observation, so without the scope the span would not be a child of the
 	 * connection span.
 	 */
-	private Observation createAndStartChildObservation(String connectionId,
+	private Observation createAndStartChildObservation(@Nullable ConnectionAttributes connectionAttributes,
 			JdbcObservationDocumentation observationType, DataSourceBaseContext context,
 			ObservationConvention<? extends Context> observationConvention) {
-		ConnectionAttributes connectionAttributes = this.connectionAttributesManager.get(connectionId);
 		Observation connectionObservation = connectionAttributes != null ? connectionAttributes.observation : null;
 		// the type check keeps handlers from seeing a connection scope for a NOOP
 		// observation
@@ -188,7 +188,8 @@ public class DataSourceObservationListener implements QueryExecutionListener, Me
 		context.setDataSourceName(executionInfo.getDataSourceName());
 	}
 
-	private void populateFromConnectionAttributes(DataSourceBaseContext context, String connectionId,
+	@Nullable
+	private ConnectionAttributes populateFromConnectionAttributes(DataSourceBaseContext context, String connectionId,
 			boolean populateParentObservation) {
 		ConnectionAttributes connectionAttributes = this.connectionAttributesManager.get(connectionId);
 		if (connectionAttributes != null) {
@@ -203,6 +204,7 @@ public class DataSourceObservationListener implements QueryExecutionListener, Me
 				context.setParentObservation(connectionAttributes.observation);
 			}
 		}
+		return connectionAttributes;
 	}
 
 	private void stopQueryObservation(ExecutionInfo executionInfo) {
@@ -464,15 +466,16 @@ public class DataSourceObservationListener implements QueryExecutionListener, Me
 			boolean isGeneratedKeys) {
 		// new ResultSet observation
 		ResultSetContext resultSetContext = new ResultSetContext();
-		String connectionId = executionContext.getConnectionInfo().getConnectionId();
-		populateFromConnectionAttributes(resultSetContext, connectionId, true);
+		ConnectionAttributes connectionAttributes = populateFromConnectionAttributes(resultSetContext,
+				executionContext.getConnectionInfo().getConnectionId(), true);
 		Observation observation;
 		if (isGeneratedKeys) {
-			observation = createAndStartChildObservation(connectionId, JdbcObservationDocumentation.GENERATED_KEYS,
-					resultSetContext, this.generatedKeysObservationConvention);
+			observation = createAndStartChildObservation(connectionAttributes,
+					JdbcObservationDocumentation.GENERATED_KEYS, resultSetContext,
+					this.generatedKeysObservationConvention);
 		}
 		else {
-			observation = createAndStartChildObservation(connectionId, JdbcObservationDocumentation.RESULT_SET,
+			observation = createAndStartChildObservation(connectionAttributes, JdbcObservationDocumentation.RESULT_SET,
 					resultSetContext, this.resultSetObservationConvention);
 		}
 
