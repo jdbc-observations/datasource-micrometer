@@ -17,10 +17,12 @@
 package net.ttddyy.observation.tracing.opentelemetry;
 
 import net.ttddyy.dsproxy.ExecutionInfo;
+import net.ttddyy.dsproxy.QueryInfo;
 import net.ttddyy.dsproxy.StatementType;
 import net.ttddyy.observation.tracing.QueryContext;
 
 import java.sql.SQLException;
+import java.util.List;
 
 /**
  * Responsible for converting {@link OpenTelemetryAttributes} from {@link QueryContext}.
@@ -50,12 +52,20 @@ public class OpenTelemetryAttributesManager {
 		ExecutionInfo executionInfo = queryContext.getExecutionInfo();
 		UrlParseResult parseResult = parseConnectionUrl(queryContext);
 
-		// in case for multiple queries??
-		String query = queryContext.getQueryInfoList().get(0).getQuery();
 		// Otel considers batch only when batchSize > 1;
 		boolean isBatch = executionInfo.isBatch() && executionInfo.getBatchSize() > 1;
-		StatementType statementType = executionInfo.getStatementType();
-		QueryAnalysisResult queryAnalysisResult = analyzeQuery(query, isBatch, statementType);
+		QueryAnalysisResult queryAnalysisResult;
+		List<QueryInfo> queryInfoList = queryContext.getQueryInfoList();
+		if (queryInfoList == null || queryInfoList.isEmpty()) {
+			// e.g. Statement#executeBatch with no statement added
+			queryAnalysisResult = new QueryAnalysisResult();
+		}
+		else {
+			// in case for multiple queries??
+			String query = queryInfoList.get(0).getQuery();
+			StatementType statementType = executionInfo.getStatementType();
+			queryAnalysisResult = analyzeQuery(query, isBatch, statementType);
+		}
 
 		OpenTelemetryAttributes attributes = new OpenTelemetryAttributes();
 		attributes.populateFromQueryContext(queryContext);
