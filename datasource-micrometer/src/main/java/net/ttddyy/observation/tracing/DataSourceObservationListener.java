@@ -129,8 +129,10 @@ public class DataSourceObservationListener implements QueryExecutionListener, Me
 	private void startQueryObservation(ExecutionInfo executionInfo, List<QueryInfo> queryInfoList) {
 		QueryContext queryContext = new QueryContext();
 		executionInfo.addCustomValue(QueryContext.class.getName(), queryContext);
+		// The child starts in the connection scope, or the caller's scope if CONNECTION
+		// is excluded.
 		ConnectionAttributes connectionAttributes = populateFromConnectionAttributes(queryContext,
-				executionInfo.getConnectionId(), true);
+				executionInfo.getConnectionId(), false);
 		populateQueryContext(executionInfo, queryInfoList, queryContext);
 
 		Observation observation = createAndStartChildObservation(connectionAttributes,
