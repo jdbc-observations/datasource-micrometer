@@ -131,7 +131,7 @@ public class DataSourceObservationListener implements QueryExecutionListener, Me
 		QueryContext queryContext = new QueryContext();
 		executionInfo.addCustomValue(QueryContext.class.getName(), queryContext);
 		ConnectionAttributes connectionAttributes = populateFromConnectionAttributes(queryContext,
-				executionInfo.getConnectionId(), true);
+				executionInfo.getConnectionId());
 		populateQueryContext(executionInfo, queryInfoList, queryContext);
 
 		Observation observation = createAndStartChildObservation(connectionAttributes,
@@ -141,7 +141,8 @@ public class DataSourceObservationListener implements QueryExecutionListener, Me
 			logger.debug("Created a new child observation before query [" + observation + "]");
 		}
 
-		executionInfo.addCustomValue(Observation.Scope.class.getName(), observation.openScope());
+		executionInfo.addCustomValue(Observation.Scope.class.getName(),
+				openScope(JdbcObservationDocumentation.QUERY, observation));
 	}
 
 	private Observation createAndStartObservation(JdbcObservationDocumentation observationType,
@@ -155,10 +156,23 @@ public class DataSourceObservationListener implements QueryExecutionListener, Me
 	}
 
 	/**
+	 * Open a scope only for supported types.
+	 * <p>
+	 * This is a workaround for Micrometer before 1.16, where the scope opened by
+	 * {@link Observation#NOOP} becomes current and hides the caller's observation. Since
+	 * 1.16, it returns {@link Observation.Scope#NOOP}. Once 1.16 is the minimum supported
+	 * version, replace this method with a plain {@code observation.openScope()}.
+	 */
+	private Observation.Scope openScope(JdbcObservationDocumentation observationType, Observation observation) {
+		return this.supportedTypes.contains(observationType) ? observation.openScope() : Observation.Scope.NOOP;
+	}
+
+	/**
 	 * Start an observation for an operation on the connection while the connection
 	 * observation is in scope. Tracing handlers prefer the current span over the span of
 	 * the parent observation, so without the scope the span would not be a child of the
-	 * connection span.
+	 * connection span. The scope also determines the parent observation: the connection,
+	 * or the caller's observation when {@code CONNECTION} is not supported.
 	 */
 	private Observation createAndStartChildObservation(@Nullable ConnectionAttributes connectionAttributes,
 			JdbcObservationDocumentation observationType, DataSourceBaseContext context,
@@ -169,7 +183,7 @@ public class DataSourceObservationListener implements QueryExecutionListener, Me
 		if (connectionObservation == null || !this.supportedTypes.contains(observationType)) {
 			return createAndStartObservation(observationType, context, observationConvention);
 		}
-		try (Observation.Scope scope = connectionObservation.openScope()) {
+		try (Observation.Scope scope = openScope(JdbcObservationDocumentation.CONNECTION, connectionObservation)) {
 			return createAndStartObservation(observationType, context, observationConvention);
 		}
 	}
@@ -189,8 +203,7 @@ public class DataSourceObservationListener implements QueryExecutionListener, Me
 	}
 
 	@Nullable
-	private ConnectionAttributes populateFromConnectionAttributes(DataSourceBaseContext context, String connectionId,
-			boolean populateParentObservation) {
+	private ConnectionAttributes populateFromConnectionAttributes(DataSourceBaseContext context, String connectionId) {
 		ConnectionAttributes connectionAttributes = this.connectionAttributesManager.get(connectionId);
 		if (connectionAttributes != null) {
 			String dataSourceName = connectionAttributes.connectionInfo.getDataSourceName();
@@ -200,9 +213,6 @@ public class DataSourceObservationListener implements QueryExecutionListener, Me
 			context.setRemoteServiceName(dataSourceName);
 			context.setDataSourceName(dataSourceName);
 			context.setDataSource(connectionAttributes.dataSource);
-			if (populateParentObservation) {
-				context.setParentObservation(connectionAttributes.observation);
-			}
 		}
 		return connectionAttributes;
 	}
@@ -305,7 +315,8 @@ public class DataSourceObservationListener implements QueryExecutionListener, Me
 		executionContext.addCustomValue(ConnectionContext.class.getName(), connectionContext);
 		Observation observation = createAndStartObservation(JdbcObservationDocumentation.CONNECTION, connectionContext,
 				this.connectionObservationConvention);
-		executionContext.addCustomValue(Observation.Scope.class.getName(), observation.openScope());
+		executionContext.addCustomValue(Observation.Scope.class.getName(),
+				openScope(JdbcObservationDocumentation.CONNECTION, observation));
 	}
 
 	private void handleGetConnectionAfter(MethodExecutionContext executionContext) {
@@ -342,7 +353,7 @@ public class DataSourceObservationListener implements QueryExecutionListener, Me
 
 			String connectionId = connectionInfo.getConnectionId();
 			this.connectionAttributesManager.put(connectionId, connectionAttributes);
-			populateFromConnectionAttributes(connectionContext, connectionId, false);
+			populateFromConnectionAttributes(connectionContext, connectionId);
 
 			if (scopeToUse != null) {
 				// When "getConnection" was successful, a connection is acquired.
@@ -467,24 +478,19 @@ public class DataSourceObservationListener implements QueryExecutionListener, Me
 		// new ResultSet observation
 		ResultSetContext resultSetContext = new ResultSetContext();
 		ConnectionAttributes connectionAttributes = populateFromConnectionAttributes(resultSetContext,
-				executionContext.getConnectionInfo().getConnectionId(), true);
-		Observation observation;
-		if (isGeneratedKeys) {
-			observation = createAndStartChildObservation(connectionAttributes,
-					JdbcObservationDocumentation.GENERATED_KEYS, resultSetContext,
-					this.generatedKeysObservationConvention);
-		}
-		else {
-			observation = createAndStartChildObservation(connectionAttributes, JdbcObservationDocumentation.RESULT_SET,
-					resultSetContext, this.resultSetObservationConvention);
-		}
+				executionContext.getConnectionInfo().getConnectionId());
+		JdbcObservationDocumentation observationType = isGeneratedKeys ? JdbcObservationDocumentation.GENERATED_KEYS
+				: JdbcObservationDocumentation.RESULT_SET;
+		Observation observation = createAndStartChildObservation(connectionAttributes, observationType,
+				resultSetContext,
+				isGeneratedKeys ? this.generatedKeysObservationConvention : this.resultSetObservationConvention);
 
 		if (logger.isDebugEnabled()) {
 			logger.debug("Created a new result-set observation [" + observation + "]");
 		}
 
 		ResultSetAttributes resultSetAttributes = new ResultSetAttributes();
-		resultSetAttributes.scope = observation.openScope();
+		resultSetAttributes.scope = openScope(observationType, observation);
 		resultSetAttributes.context = resultSetContext;
 		return resultSetAttributes;
 	}

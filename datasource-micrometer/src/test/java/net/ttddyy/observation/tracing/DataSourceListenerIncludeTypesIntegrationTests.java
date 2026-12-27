@@ -21,6 +21,7 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
@@ -30,7 +31,9 @@ import java.util.stream.Stream;
 
 import javax.sql.DataSource;
 
+import io.micrometer.observation.Observation;
 import io.micrometer.observation.ObservationRegistry;
+import io.micrometer.observation.ObservationView;
 import io.micrometer.tracing.Tracer;
 import io.micrometer.tracing.test.simple.SimpleSpan;
 import io.micrometer.tracing.test.simple.SimpleTracer;
@@ -40,6 +43,7 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtensionContext;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -291,6 +295,104 @@ class DataSourceListenerIncludeTypesIntegrationTests {
 					Arguments.of(Arrays.asList(JdbcObservationDocumentation.RESULT_SET), Arrays.asList(JdbcObservationDocumentation.RESULT_SET)),
 					Arguments.of(Arrays.asList(JdbcObservationDocumentation.GENERATED_KEYS), Arrays.asList()),
 					Arguments.of(Arrays.asList(), Arrays.asList())
+			);
+			// @formatter:on
+		}
+
+	}
+
+	// gh-139
+	@Nested
+	class ParentObservation extends Base {
+
+		private final List<ObservationView> parents = new ArrayList<>();
+
+		@BeforeEach
+		void recordParents() {
+			this.registry.observationConfig().observationPredicate((name, context) -> {
+				if (context instanceof QueryContext || context instanceof ResultSetContext) {
+					this.parents.add(context.getParentObservation());
+				}
+				return true;
+			});
+		}
+
+		@ParameterizedTest
+		@ArgumentsSource(ParentObservationDataProvider.class)
+		void connectionExcluded(List<JdbcObservationDocumentation> types, int count) throws Exception {
+			DataSource proxyDataSource = createProxyDataSource(types, this.registry);
+
+			Observation request = Observation.createNotStarted("request", this.registry);
+			request.observeChecked(() -> doLogic(proxyDataSource));
+			assertThat(this.parents).hasSize(count).allSatisfy((parent) -> assertThat(parent).isSameAs(request));
+
+			this.parents.clear();
+			doLogic(proxyDataSource);
+			assertThat(this.parents).hasSize(count).containsOnlyNulls();
+			assertThat(this.registry.getCurrentObservation()).isNull();
+		}
+
+		@ParameterizedTest
+		@ArgumentsSource(ParentObservationDataProvider.class)
+		void connectionIncluded(List<JdbcObservationDocumentation> types, int count) throws Exception {
+			List<JdbcObservationDocumentation> withConnection = new ArrayList<>(types);
+			withConnection.add(JdbcObservationDocumentation.CONNECTION);
+			DataSource proxyDataSource = createProxyDataSource(withConnection, this.registry);
+
+			Observation.createNotStarted("request", this.registry).observeChecked(() -> doLogic(proxyDataSource));
+			doLogic(proxyDataSource);
+			assertThat(this.parents).hasSize(count * 2)
+				.allSatisfy((parent) -> assertThat(parent.getContextView()).isInstanceOf(ConnectionContext.class));
+			assertThat(this.registry.getCurrentObservation()).isNull();
+		}
+
+		@Test
+		void queryWhileReadingExcludedResultSet() throws Exception {
+			executeQuery(dataSource, "INSERT INTO emp (name) VALUES ('FOO')");
+			DataSource proxyDataSource = createProxyDataSource(Arrays.asList(JdbcObservationDocumentation.QUERY),
+					this.registry);
+
+			Observation request = Observation.createNotStarted("request", this.registry);
+			request.observeChecked(() -> {
+				try (Connection conn = proxyDataSource.getConnection();
+						Statement outer = conn.createStatement();
+						Statement inner = conn.createStatement();
+						ResultSet rs = outer.executeQuery("SELECT name FROM emp")) {
+					assertThat(rs.next()).isTrue();
+					inner.executeQuery("SELECT 1").close();
+				}
+			});
+			assertThat(this.parents).hasSize(2).allSatisfy((parent) -> assertThat(parent).isSameAs(request));
+			assertThat(this.registry.getCurrentObservation()).isNull();
+		}
+
+		// 2 queries, 1 generated keys, 1 result set
+		private void doLogic(DataSource ds) throws Exception {
+			try (Connection conn = ds.getConnection(); Statement stmt = conn.createStatement()) {
+				stmt.executeUpdate("INSERT INTO emp (name) VALUES ('FOO')", Statement.RETURN_GENERATED_KEYS);
+				try (ResultSet rs = stmt.getGeneratedKeys()) {
+					rs.next();
+				}
+				try (ResultSet rs = stmt.executeQuery("SELECT name FROM emp")) {
+					rs.next();
+				}
+			}
+		}
+
+	}
+
+	static class ParentObservationDataProvider implements ArgumentsProvider {
+
+		@Override
+		public Stream<? extends Arguments> provideArguments(ExtensionContext context) throws Exception {
+			// @formatter:off
+			return Stream.of(
+					// input list, expected number of observations
+					Arguments.of(Arrays.asList(JdbcObservationDocumentation.QUERY), 2),
+					Arguments.of(Arrays.asList(JdbcObservationDocumentation.RESULT_SET), 1),
+					Arguments.of(Arrays.asList(JdbcObservationDocumentation.GENERATED_KEYS), 1),
+					Arguments.of(Arrays.asList(JdbcObservationDocumentation.QUERY, JdbcObservationDocumentation.RESULT_SET), 3),
+					Arguments.of(Arrays.asList(JdbcObservationDocumentation.QUERY, JdbcObservationDocumentation.RESULT_SET, JdbcObservationDocumentation.GENERATED_KEYS), 4)
 			);
 			// @formatter:on
 		}
