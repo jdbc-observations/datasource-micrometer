@@ -124,9 +124,15 @@ loadScripts(document, 'script');</script>
 <div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="OpenTelemetryAttributes.html" title="class in net.ttddyy.observation.tracing.opentelemetry">OpenTelemetryAttributes</a></code></div>
 <div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#getOrCreateAttributes(net.ttddyy.observation.tracing.QueryContext)" class="member-name-link">getOrCreateAttributes</a><wbr>(<a href="../QueryContext.html" title="class in net.ttddyy.observation.tracing">QueryContext</a>&nbsp;context)</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">&nbsp;</div>
-<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>protected <a href="UrlParseResult.html" title="class in net.ttddyy.observation.tracing.opentelemetry">UrlParseResult</a></code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#parseConnectionUrl(net.ttddyy.observation.tracing.QueryContext)" class="member-name-link">parseConnectionUrl</a><wbr>(<a href="../QueryContext.html" title="class in net.ttddyy.observation.tracing">QueryContext</a>&nbsp;context)</code></div>
-<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">&nbsp;</div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>protected <a href="QueryAnalysisResult.html" title="class in net.ttddyy.observation.tracing.opentelemetry">QueryAnalysisResult</a></code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#mergeBatchResults(java.util.List)" class="member-name-link">mergeBatchResults</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a>&lt;<a href="QueryAnalysisResult.html" title="class in net.ttddyy.observation.tracing.opentelemetry">QueryAnalysisResult</a>&gt;&nbsp;results)</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="block">Merge per-query analysis results of a batch with multiple queries, following the
+ batch rules of OpenTelemetry Semantic Conventions.</div>
+</div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>protected <a href="UrlParseResult.html" title="class in net.ttddyy.observation.tracing.opentelemetry">UrlParseResult</a></code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#parseConnectionUrl(net.ttddyy.observation.tracing.QueryContext)" class="member-name-link">parseConnectionUrl</a><wbr>(<a href="../QueryContext.html" title="class in net.ttddyy.observation.tracing">QueryContext</a>&nbsp;context)</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">&nbsp;</div>
 </div>
 </div>
 </div>
@@ -183,6 +189,20 @@ loadScripts(document, 'script');</script>
 <div class="member-signature"><span class="modifiers">protected</span>&nbsp;<span class="return-type"><a href="QueryAnalysisResult.html" title="class in net.ttddyy.observation.tracing.opentelemetry">QueryAnalysisResult</a></span>&nbsp;<span class="element-name">analyzeQuery</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;query,
  boolean&nbsp;isBatch,
  net.ttddyy.dsproxy.StatementType&nbsp;statementType)</span></div>
+</section>
+</li>
+<li>
+<section class="detail" id="mergeBatchResults(java.util.List)">
+<h3>mergeBatchResults</h3>
+<div class="member-signature"><span class="modifiers">protected</span>&nbsp;<span class="return-type"><a href="QueryAnalysisResult.html" title="class in net.ttddyy.observation.tracing.opentelemetry">QueryAnalysisResult</a></span>&nbsp;<span class="element-name">mergeBatchResults</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a>&lt;<a href="QueryAnalysisResult.html" title="class in net.ttddyy.observation.tracing.opentelemetry">QueryAnalysisResult</a>&gt;&nbsp;results)</span></div>
+<div class="block">Merge per-query analysis results of a batch with multiple queries, following the
+ batch rules of OpenTelemetry Semantic Conventions.</div>
+<dl class="notes">
+<dt>Parameters:</dt>
+<dd><code>results</code> - analysis results of the individual queries, analyzed as non-batch</dd>
+<dt>Returns:</dt>
+<dd>merged result</dd>
+</dl>
 </section>
 </li>
 </ul>
