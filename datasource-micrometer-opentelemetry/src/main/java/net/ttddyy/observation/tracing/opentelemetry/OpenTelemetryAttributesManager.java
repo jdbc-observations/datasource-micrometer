@@ -16,13 +16,19 @@
 
 package net.ttddyy.observation.tracing.opentelemetry;
 
+import io.micrometer.common.lang.Nullable;
 import net.ttddyy.dsproxy.ExecutionInfo;
 import net.ttddyy.dsproxy.QueryInfo;
 import net.ttddyy.dsproxy.StatementType;
 import net.ttddyy.observation.tracing.QueryContext;
 
 import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+import java.util.function.Function;
 
 /**
  * Responsible for converting {@link OpenTelemetryAttributes} from {@link QueryContext}.
@@ -54,16 +60,23 @@ public class OpenTelemetryAttributesManager {
 
 		// Otel considers batch only when batchSize > 1;
 		boolean isBatch = executionInfo.isBatch() && executionInfo.getBatchSize() > 1;
-		QueryAnalysisResult queryAnalysisResult;
+		StatementType statementType = executionInfo.getStatementType();
 		List<QueryInfo> queryInfoList = queryContext.getQueryInfoList();
+		QueryAnalysisResult queryAnalysisResult;
 		if (queryInfoList == null || queryInfoList.isEmpty()) {
 			// e.g. Statement#executeBatch with no statement added
 			queryAnalysisResult = new QueryAnalysisResult();
 		}
+		else if (isBatch && queryInfoList.size() > 1) {
+			// Statement batch with multiple queries
+			List<QueryAnalysisResult> results = new ArrayList<>(queryInfoList.size());
+			for (QueryInfo queryInfo : queryInfoList) {
+				results.add(analyzeQuery(queryInfo.getQuery(), false, statementType));
+			}
+			queryAnalysisResult = mergeBatchResults(results);
+		}
 		else {
-			// in case for multiple queries??
 			String query = queryInfoList.get(0).getQuery();
-			StatementType statementType = executionInfo.getStatementType();
 			queryAnalysisResult = analyzeQuery(query, isBatch, statementType);
 		}
 
@@ -98,6 +111,52 @@ public class OpenTelemetryAttributesManager {
 
 	protected QueryAnalysisResult analyzeQuery(String query, boolean isBatch, StatementType statementType) {
 		return this.queryAnalyzer.analyze(query, isBatch, statementType);
+	}
+
+	/**
+	 * Merge per-query analysis results of a batch with multiple queries, following the
+	 * batch rules of OpenTelemetry Semantic Conventions.
+	 * @param results analysis results of the individual queries, analyzed as non-batch
+	 * @return merged result
+	 */
+	protected QueryAnalysisResult mergeBatchResults(List<QueryAnalysisResult> results) {
+		QueryAnalysisResult merged = new QueryAnalysisResult();
+
+		Set<String> texts = new LinkedHashSet<>();
+		boolean hasOperationName = false;
+		for (QueryAnalysisResult result : results) {
+			texts.add(result.getQueryText());
+			hasOperationName |= result.getOperationName() != null;
+		}
+
+		// all texts joined with "; " (identical ones once); none if any is unknown
+		if (!texts.contains(null)) {
+			merged.setQueryText(String.join("; ", texts));
+		}
+
+		// no operation name at all means the analyzer does not provide it
+		if (hasOperationName) {
+			String operationName = sameValue(results, QueryAnalysisResult::getOperationName);
+			merged.setOperationName(operationName != null ? "BATCH " + operationName : "BATCH");
+		}
+
+		merged.setCollectionName(sameValue(results, QueryAnalysisResult::getCollectionName));
+		merged.setStoredProcedureName(sameValue(results, QueryAnalysisResult::getStoredProcedureName));
+		// semconv 1.37 has no batch rule for the summary; keep it only when it is the
+		// same
+		merged.setQuerySummary(sameValue(results, QueryAnalysisResult::getQuerySummary));
+		return merged;
+	}
+
+	@Nullable
+	private static String sameValue(List<QueryAnalysisResult> results, Function<QueryAnalysisResult, String> getter) {
+		String first = getter.apply(results.get(0));
+		for (QueryAnalysisResult result : results) {
+			if (!Objects.equals(first, getter.apply(result))) {
+				return null;
+			}
+		}
+		return first;
 	}
 
 }
